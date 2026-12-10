@@ -609,24 +609,69 @@ def main(page: ft.Page):
         try:
             layout = layouts[layout_id]
             content = export_layout(layout)
-            filename = "".join(c if c.isalnum() or c in "-_" else "_" for c in layout["name"]) + ".json"
+
+            filename = "".join(
+                c if c.isalnum() or c in "-_" else "_"
+                for c in layout["name"]
+            ) + ".json"
+
+            is_mobile = page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
+
+            if is_mobile:
+                # Flet 0.28 cannot write a picked file on mobile, so show the JSON
+                # and let the user copy it instead.
+                json_field = ft.TextField(
+                    value=content,
+                    multiline=True,
+                    read_only=True,
+                    min_lines=8,
+                    max_lines=12,
+                    text_size=12,
+                    text_align=ft.TextAlign.LEFT,
+                )
+                dialog = ft.AlertDialog(
+                    modal=True,
+                    title=ft.Text("Export layout"),
+                    content=ft.Column(
+                        [
+                            ft.Text(
+                                "Copy this JSON and save or share it. "
+                                "You can import it later with Import JSON.",
+                                size=12,
+                            ),
+                            json_field,
+                        ],
+                        tight=True,
+                        width=340,
+                        scroll=ft.ScrollMode.AUTO,
+                    ),
+                )
+
+                def copy_json(ev):
+                    safe_copy(content)
+
+                dialog.actions = [
+                    ft.FilledButton("Copy JSON", icon=ft.Icons.CONTENT_COPY, on_click=copy_json),
+                    ft.TextButton("Close", on_click=lambda ev: page.close(dialog)),
+                ]
+                page.open(dialog)
+                return
 
             def on_save_result(e: ft.FilePickerResultEvent):
-                if e.path:
-                    try:
-                        Path(e.path).write_text(content, encoding="utf-8")
-                        notify("Layout exported successfully.")
-                    except Exception as ex:
-                        report_error("Export failed", ex)
-                elif e.bytes:
-                    notify("Export completed.")
+                if not e.path:
+                    return
+                try:
+                    Path(e.path).write_text(content, encoding="utf-8")
+                    notify("Layout exported successfully.")
+                except Exception as ex:
+                    report_error("Export failed", ex)
+
             file_picker.on_result = on_save_result
             file_picker.save_file(
                 dialog_title="Export layout",
                 file_name=filename,
-                file_type=ft.FilePickerFileType.CUSTOM,
-                allowed_extensions=["json"],
             )
+
         except Exception as ex:
             report_error("Could not export layout", ex)
 
@@ -731,5 +776,28 @@ def main(page: ft.Page):
     render()
 
 
+def safe_main(page: ft.Page):
+    """Show any startup crash on screen instead of a blank page."""
+    import traceback
+
+    try:
+        main(page)
+    except Exception:
+        page.controls.clear()
+        page.add(
+            ft.SafeArea(
+                ft.Column(
+                    [
+                        ft.Text("Startup error", size=20, weight=ft.FontWeight.BOLD),
+                        ft.Text(traceback.format_exc(), selectable=True, size=12),
+                    ],
+                    scroll=ft.ScrollMode.AUTO,
+                    expand=True,
+                )
+            )
+        )
+        page.update()
+
+
 if __name__ == "__main__":
-    ft.app(target=main, assets_dir=str(Path(__file__).parent / "assets"))
+    ft.app(target=safe_main, assets_dir="assets")

@@ -1,13 +1,39 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any
 
 from .core import default_mapping, validate_mapping
 
-APP_DIR = Path.home() / ".code_talk"
+def _resolve_app_dir() -> Path:
+    """Pick a writable data directory.
+
+    On Android/iOS, Flet exposes a private writable folder through
+    FLET_APP_STORAGE_DATA; Path.home() is not writable there.
+    """
+    candidates = []
+    env_dir = os.environ.get("FLET_APP_STORAGE_DATA")
+    if env_dir:
+        candidates.append(Path(env_dir) / "code_talk")
+    candidates.append(Path.home() / ".code_talk")
+    candidates.append(Path(tempfile.gettempdir()) / "code_talk")
+    for candidate in candidates:
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            probe = candidate / ".write_test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            return candidate
+        except Exception:
+            continue
+    return candidates[-1]
+
+
+APP_DIR = _resolve_app_dir()
 DATA_FILE = APP_DIR / "layouts.json"
 LEGACY_DATA_FILE = Path.home() / ".cipher_layout" / "layouts.json"
 FORMAT_NAME = "code-talk-layout"
@@ -36,7 +62,10 @@ def load_all() -> dict[str, dict[str, Any]]:
     source_file = DATA_FILE if DATA_FILE.exists() else LEGACY_DATA_FILE
     if not source_file.exists():
         initial = _initial_layouts()
-        save_all(initial)
+        try:
+            save_all(initial)
+        except Exception:
+            pass
         return initial
 
     try:
