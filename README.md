@@ -149,5 +149,4 @@ code_talk/
 ```
 
 ## License
-
-Choose and add a license before publishing or distributing the project. The included logo artwork should be reviewed under the project's chosen distribution terms.
+MIT 
