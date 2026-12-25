@@ -12,7 +12,7 @@ env/
 build/
 dist/
 *.spec
-/releases/*.apk
+/releases/apk/*.apk
 
 # IDE
 .idea/
